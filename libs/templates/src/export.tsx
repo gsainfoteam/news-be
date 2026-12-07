@@ -15,7 +15,8 @@ const props: NewArticleProps = {
   subtitle: field('subtitle'),
   authors: field('authors'),
   publishedAt: field('publishedAt'),
-  imageUrl: field('imageUrl'),
+  // `$`·`%`는 HTML 이스케이프 대상이 아니라 자리표시자가 그대로 출력된다
+  image: field('image'),
   articleUrl: field('articleUrl'),
   unsubscribeUrl: field('unsubscribe'),
   settingsUrl: `${webUrl}/subscription`,
