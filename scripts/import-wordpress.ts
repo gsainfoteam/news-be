@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '../drizzle/schema';
 import { Category, Permission, Role } from '../libs/drizzle/src/enum';
+import { articlePath } from '../libs/drizzle/src/util/article-path';
 import { FileService } from '../libs/file/src/file.service';
 
 const WP_API = 'https://gistnews.co.kr/?rest_route=/wp/v2';
@@ -206,7 +207,10 @@ type JetpackSlide = { src: string; alt?: string; caption?: string };
 
 // Normalizes markup the FE can't render: Jetpack slideshows keep their images in a JSON
 // attribute, old post links point at WordPress, and spacer paragraphs pile up.
-export function cleanContent(html: string, articleIds: Set<number>): string {
+export function cleanContent(
+  html: string,
+  articles: Map<number, Category[]>,
+): string {
   return html
     .replace(/\s(srcset|sizes)=(["']).*?\2/g, '')
     .replace(/<p class="jetpack-slideshow-noscript[^"]*">.*?<\/p>/g, '')
@@ -228,11 +232,14 @@ export function cleanContent(html: string, articleIds: Set<number>): string {
         return match;
       }
       const id = Number(url.searchParams.get('p'));
+      const categories = articles.get(id);
       const isPostLink =
         (SITE_HOSTS.has(url.hostname) || url.hostname === LEGACY_SERVER_IP) &&
         url.pathname === '/' &&
-        articleIds.has(id);
-      return isPostLink ? `href=${quote}/article/${id}${quote}` : match;
+        categories;
+      return isPostLink
+        ? `href=${quote}${articlePath(id, categories)}${quote}`
+        : match;
     })
     .replace(/(<p>(&nbsp;|\s)*<\/p>\s*){2,}/g, '<p>&nbsp;</p>\n');
 }
@@ -453,7 +460,7 @@ async function main() {
 
   // Moves WordPress-hosted files to S3; files that fail keep their original URL.
   async function migrateFiles(post: WpPost) {
-    const html = cleanContent(post.content.rendered, importableIds);
+    const html = cleanContent(post.content.rendered, importableArticles);
     const attrPattern = /\b(src|href)=(["'])(.*?)\2/g;
     const sources = [...html.matchAll(attrPattern)].flatMap(
       (match) => toSourceUrl(match[3]) ?? [],
@@ -538,8 +545,11 @@ async function main() {
       : toCategories(
           post.categories.flatMap((id) => categorySlugById.get(id) ?? []),
         );
-  const importableIds = new Set(
-    posts.filter((post) => categoriesOf(post)).map((post) => post.id),
+  const importableArticles = new Map(
+    posts.flatMap((post) => {
+      const categoryList = categoriesOf(post);
+      return categoryList ? [[post.id, categoryList] as const] : [];
+    }),
   );
 
   let imported = 0;

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Loggable } from '@lib/logger';
 import {
   ArticleEntity,
+  articlePath,
   Category,
   MemberEntity,
   UserEntity,
@@ -86,7 +87,7 @@ export class SubscriptionService {
         imageUrl: imageKey
           ? this.fileService.getUrl(imageKey)
           : `${this.webUrl}/logo.png`,
-        articleUrl: `${this.webUrl}/article/${article.id}`,
+        articleUrl: `${this.webUrl}${articlePath(article.id, article.categories)}`,
       };
 
       for (const [category, emails] of groups) {
