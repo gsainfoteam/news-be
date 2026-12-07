@@ -16,6 +16,8 @@ import { AboutUploadUrlDto } from './dto/res/about-upload-url.dto';
 import { HistoryDto } from './dto/res/history.dto';
 
 const ORGANIZATION_CHART_KEY_PREFIX = 'about/';
+// 업로드 API가 만드는 키와 같은 문자만 허용한다(getUrl이 키를 인코딩하지 않아 #, ?가 URL을 자름)
+const ORGANIZATION_CHART_KEY_PATTERN = /^about\/[\w./-]+$/;
 
 @Loggable()
 @Injectable()
@@ -51,9 +53,9 @@ export class AboutService {
   async updateAbout(body: UpdateAboutDto): Promise<AboutDto> {
     if (body.organizationChartKey) {
       // 버킷 전체가 public-read라 report/ 등 비공개 키가 공개 URL로 노출되지 않게 막는다
-      if (!body.organizationChartKey.startsWith(ORGANIZATION_CHART_KEY_PREFIX))
+      if (!ORGANIZATION_CHART_KEY_PATTERN.test(body.organizationChartKey))
         throw new BadRequestException(
-          `organizationChartKey must start with ${ORGANIZATION_CHART_KEY_PREFIX}`,
+          `organizationChartKey must be an ${ORGANIZATION_CHART_KEY_PREFIX} key from the upload URL`,
         );
       await this.fileService.verifyFileExist(body.organizationChartKey);
     }

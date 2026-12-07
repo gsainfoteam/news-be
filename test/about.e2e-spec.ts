@@ -65,6 +65,13 @@ describe('AboutService', () => {
     expect(repository.updateAbout).not.toHaveBeenCalled();
   });
 
+  it('rejects organization chart keys that would break the public URL', async () => {
+    await expect(
+      service.updateAbout({ organizationChartKey: 'about/chart#2026.png' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(fileService.verifyFileExist).not.toHaveBeenCalled();
+  });
+
   it('clears the organization chart without checking S3', async () => {
     repository.updateAbout.mockResolvedValue(about(null));
     await service.updateAbout({ organizationChartKey: null });
