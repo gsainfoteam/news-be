@@ -5,7 +5,7 @@ import { CreateArticleDto } from './dto/req/create-article.dto';
 import { UploadUrlInfoDto } from './dto/res/upload-url-info.dto';
 import * as crypto from 'crypto';
 import { CreatePresignedUrlDto } from './dto/req/create-presigned-url.dto';
-import { FileService } from '@lib/file';
+import { FileService, imageContentType } from '@lib/file';
 import { GithubService } from '@lib/github';
 import { UpdateArticleDto } from './dto/req/update-article.dto';
 import { SearchArticlesDto } from './dto/req/search-articles.dto';
@@ -66,20 +66,7 @@ export class ArticleService {
 
   async getUploadUrl(body: CreatePresignedUrlDto): Promise<UploadUrlInfoDto> {
     const key = `articles/${new Date().toISOString().split('T')[0]}/${crypto.randomBytes(16).toString('base64url')}-${body.fileName}`;
-    const ext = body.fileName.split('.').pop()?.toLowerCase();
-
-    let contentType: string;
-    if (ext === 'png') {
-      contentType = 'image/png';
-    } else if (ext === 'jpg' || ext === 'jpeg') {
-      contentType = 'image/jpeg';
-    } else if (ext === 'gif') {
-      contentType = 'image/gif';
-    } else if (ext === 'webp') {
-      contentType = 'image/webp';
-    } else {
-      throw new BadRequestException(`File extension .${ext} is not allowed`);
-    }
+    const contentType = imageContentType(body.fileName);
 
     return {
       uploadUrl: await this.fileService.createPresignedUrl(
