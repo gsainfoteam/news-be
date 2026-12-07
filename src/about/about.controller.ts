@@ -26,7 +26,9 @@ import { AboutService } from './about.service';
 import { UpdateAboutDto } from './dto/req/update-about.dto';
 import { CreateHistoryDto } from './dto/req/create-history.dto';
 import { UpdateHistoryDto } from './dto/req/update-history.dto';
+import { CreateAboutUploadUrlDto } from './dto/req/create-about-upload-url.dto';
 import { AboutDto } from './dto/res/about.dto';
+import { AboutUploadUrlDto } from './dto/res/about-upload-url.dto';
 import { HistoryDto } from './dto/res/history.dto';
 
 @ApiTags('about')
@@ -67,6 +69,29 @@ export class AboutController {
   @Patch()
   async updateAbout(@Body() body: UpdateAboutDto): Promise<AboutDto> {
     return await this.aboutService.updateAbout(body);
+  }
+
+  @ApiOperation({
+    summary: 'Get Upload URL',
+    description:
+      '[Author: Editor] Retrieve a presigned URL and public URL for uploading the organization chart image.',
+  })
+  @ApiCreatedResponse({
+    description:
+      'The presigned URL and public URL have been successfully retrieved.',
+    type: AboutUploadUrlDto,
+  })
+  @ApiBadRequestResponse({ description: 'File extension is not allowed' })
+  @ApiUnauthorizedResponse({ description: 'Unauthorized' })
+  @ApiForbiddenResponse({ description: 'Forbidden' })
+  @ApiInternalServerErrorResponse({ description: 'Internal Server Error' })
+  @ApiBearerAuth('jwt')
+  @UseGuards(MemberGuard)
+  @Post('upload-url')
+  async getOrganizationChartUploadUrl(
+    @Body() body: CreateAboutUploadUrlDto,
+  ): Promise<AboutUploadUrlDto> {
+    return await this.aboutService.getUploadUrl(body);
   }
 
   @ApiOperation({

@@ -78,4 +78,16 @@ export class UpdateAboutDto {
   @IsOptional()
   @IsUrl({ protocols: ['https', 'http'], require_protocol: true })
   instagram?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'organization chart image key from `POST /about/upload-url`, null to remove it',
+    example: 'about/2026-01-01/abc123-organization-chart.png',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  organizationChartKey?: string | null;
 }

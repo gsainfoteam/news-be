@@ -1,11 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import * as crypto from 'crypto';
+import { AboutEntity, HistoryEntity } from '@lib/drizzle';
+import { FileService, imageContentType } from '@lib/file';
 import { GithubService } from '@lib/github';
 import { Loggable } from '@lib/logger';
 import { AboutRepository } from './about.repository';
 import { UpdateAboutDto } from './dto/req/update-about.dto';
 import { CreateHistoryDto } from './dto/req/create-history.dto';
 import { UpdateHistoryDto } from './dto/req/update-history.dto';
+import { CreateAboutUploadUrlDto } from './dto/req/create-about-upload-url.dto';
 import { AboutDto } from './dto/res/about.dto';
+import { AboutUploadUrlDto } from './dto/res/about-upload-url.dto';
 import { HistoryDto } from './dto/res/history.dto';
 
 @Loggable()
@@ -14,17 +19,29 @@ export class AboutService {
   constructor(
     private readonly aboutRepository: AboutRepository,
     private readonly githubService: GithubService,
+    private readonly fileService: FileService,
   ) {}
+
+  private toAboutDto(about: AboutEntity, histories: HistoryEntity[]): AboutDto {
+    return new AboutDto(
+      about,
+      histories,
+      about.organizationChartKey &&
+        this.fileService.getUrl(about.organizationChartKey),
+    );
+  }
 
   async getAbout(): Promise<AboutDto> {
     const [about, histories] = await Promise.all([
       this.aboutRepository.getAbout(),
       this.aboutRepository.findHistories(),
     ]);
-    return new AboutDto(about, histories);
+    return this.toAboutDto(about, histories);
   }
 
   async updateAbout(body: UpdateAboutDto): Promise<AboutDto> {
+    if (body.organizationChartKey)
+      await this.fileService.verifyFileExist(body.organizationChartKey);
     const [about, histories] = await Promise.all([
       this.aboutRepository.updateAbout(body).then((about) => {
         this.githubService.triggerFrontendDeploy();
@@ -32,7 +49,25 @@ export class AboutService {
       }),
       this.aboutRepository.findHistories(),
     ]);
-    return new AboutDto(about, histories);
+    return this.toAboutDto(about, histories);
+  }
+
+  async getUploadUrl({
+    fileName,
+    contentLength,
+  }: CreateAboutUploadUrlDto): Promise<AboutUploadUrlDto> {
+    const contentType = imageContentType(fileName);
+    const key = `about/${new Date().toISOString().split('T')[0]}/${crypto.randomBytes(16).toString('base64url')}-${fileName}`;
+    return {
+      uploadUrl: await this.fileService.createPresignedUrl(
+        key,
+        contentLength,
+        contentType,
+      ),
+      contentType,
+      publicUrl: this.fileService.getUrl(key),
+      key,
+    };
   }
 
   async createHistory(body: CreateHistoryDto): Promise<HistoryDto> {
