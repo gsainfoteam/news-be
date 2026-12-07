@@ -9,5 +9,6 @@ export class AboutEntity {
   email!: string;
   homepage!: string;
   instagram!: string;
+  organizationChartKey!: string | null;
   updatedAt!: Date;
 }

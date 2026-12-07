@@ -85,6 +85,13 @@
       "when": 1793453154048,
       "tag": "0011_add-article-thumbnail",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796633714906,
+      "tag": "0012_add-about-organization-chart",
+      "breakpoints": true
     }
   ]
 }

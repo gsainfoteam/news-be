@@ -167,6 +167,7 @@ export const about = pgTable('about', {
   email: text('email').notNull(),
   homepage: text('homepage').notNull(),
   instagram: text('instagram').notNull(),
+  organizationChartKey: text('organization_chart_key'),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
