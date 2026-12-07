@@ -22,6 +22,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { MemberGuard } from 'src/member/guard/member.guard';
+import { StaffDto } from 'src/member/dto/res/staff.dto';
 import { AboutService } from './about.service';
 import { UpdateAboutDto } from './dto/req/update-about.dto';
 import { CreateHistoryDto } from './dto/req/create-history.dto';
@@ -49,6 +50,21 @@ export class AboutController {
   @Get()
   async getAbout(): Promise<AboutDto> {
     return await this.aboutService.getAbout();
+  }
+
+  @ApiOperation({
+    summary: 'Get Staff',
+    description:
+      'Retrieve every member for the staff page, including ALUMNI, ordered by role (as declared in the enum) and then by name.',
+  })
+  @ApiOkResponse({
+    description: 'The staff have been successfully retrieved.',
+    type: [StaffDto],
+  })
+  @ApiInternalServerErrorResponse({ description: 'Internal Server Error' })
+  @Get('staff')
+  async getStaff(): Promise<StaffDto[]> {
+    return await this.aboutService.getStaff();
   }
 
   @ApiOperation({

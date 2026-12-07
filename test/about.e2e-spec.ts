@@ -5,6 +5,7 @@ import { BadRequestException } from '@nestjs/common';
 import { instanceToPlain } from 'class-transformer';
 import { AboutRepository } from 'src/about/about.repository';
 import { AboutService } from 'src/about/about.service';
+import { MemberService } from 'src/member/member.service';
 
 const about = (organizationChartKey: string | null) =>
   ({ id: 1, introduction: 'intro', organizationChartKey }) as AboutEntity;
@@ -35,6 +36,7 @@ describe('AboutService', () => {
       repository as unknown as AboutRepository,
       { triggerFrontendDeploy } as unknown as GithubService,
       fileService as unknown as FileService,
+      {} as MemberService,
     );
   });
 

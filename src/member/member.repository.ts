@@ -30,6 +30,21 @@ export class MemberRepository {
   }
 
   /*
+  SELECT member.name, member.role, user.picture
+  FROM member LEFT JOIN user ON user.email = member.email
+  WHERE member.deleted_at IS NULL;
+  */
+  async findStaff(): Promise<
+    { name: string; role: Role; picture: string | null }[]
+  > {
+    return this.drizzleService.db
+      .select({ name: member.name, role: member.role, picture: user.picture })
+      .from(member)
+      .leftJoin(user, eq(user.email, member.email))
+      .where(isNull(member.deletedAt));
+  }
+
+  /*
   INSERT INTO member (email, name, role, permission)
   VALUES (...);
   */

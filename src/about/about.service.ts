@@ -3,6 +3,8 @@ import * as crypto from 'crypto';
 import { AboutEntity, HistoryEntity } from '@lib/drizzle';
 import { FileService, imageContentType } from '@lib/file';
 import { GithubService } from '@lib/github';
+import { MemberService } from 'src/member/member.service';
+import { StaffDto } from 'src/member/dto/res/staff.dto';
 import { Loggable } from '@lib/logger';
 import { AboutRepository } from './about.repository';
 import { UpdateAboutDto } from './dto/req/update-about.dto';
@@ -20,6 +22,7 @@ export class AboutService {
     private readonly aboutRepository: AboutRepository,
     private readonly githubService: GithubService,
     private readonly fileService: FileService,
+    private readonly memberService: MemberService,
   ) {}
 
   private toAboutDto(about: AboutEntity, histories: HistoryEntity[]): AboutDto {
@@ -37,6 +40,10 @@ export class AboutService {
       this.aboutRepository.findHistories(),
     ]);
     return this.toAboutDto(about, histories);
+  }
+
+  async getStaff(): Promise<StaffDto[]> {
+    return await this.memberService.findStaff();
   }
 
   async updateAbout(body: UpdateAboutDto): Promise<AboutDto> {

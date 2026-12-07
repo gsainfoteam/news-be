@@ -2,6 +2,8 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { MemberRepository } from './member.repository';
 import { Loggable } from '@lib/logger';
 import { MemberDto } from './dto/res/member.dto';
+import { StaffDto } from './dto/res/staff.dto';
+import { compareStaff } from './member.policy';
 import { MemberEntity } from '@lib/drizzle';
 import { RegisterMembersDto } from './dto/req/register-members.dto';
 import { UpdateMemberDto } from './dto/req/update-member.dto';
@@ -23,6 +25,11 @@ export class MemberService {
           users.find((user) => user.email === member.email) ?? null,
         ),
     );
+  }
+
+  async findStaff(): Promise<StaffDto[]> {
+    const staff = await this.memberRepository.findStaff();
+    return staff.sort(compareStaff).map((member) => new StaffDto(member));
   }
 
   async registerMembers(members: RegisterMembersDto[]): Promise<void> {
