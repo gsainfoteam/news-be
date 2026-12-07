@@ -57,6 +57,14 @@ describe('AboutService', () => {
     expect(triggerFrontendDeploy).toHaveBeenCalled();
   });
 
+  it('rejects organization chart keys outside about/', async () => {
+    await expect(
+      service.updateAbout({ organizationChartKey: 'report/abc/secret.pdf' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(fileService.verifyFileExist).not.toHaveBeenCalled();
+    expect(repository.updateAbout).not.toHaveBeenCalled();
+  });
+
   it('clears the organization chart without checking S3', async () => {
     repository.updateAbout.mockResolvedValue(about(null));
     await service.updateAbout({ organizationChartKey: null });

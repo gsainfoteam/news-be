@@ -15,6 +15,8 @@ import { AboutDto } from './dto/res/about.dto';
 import { AboutUploadUrlDto } from './dto/res/about-upload-url.dto';
 import { HistoryDto } from './dto/res/history.dto';
 
+const ORGANIZATION_CHART_KEY_PREFIX = 'about/';
+
 @Loggable()
 @Injectable()
 export class AboutService {
@@ -47,8 +49,14 @@ export class AboutService {
   }
 
   async updateAbout(body: UpdateAboutDto): Promise<AboutDto> {
-    if (body.organizationChartKey)
+    if (body.organizationChartKey) {
+      // 버킷 전체가 public-read라 report/ 등 비공개 키가 공개 URL로 노출되지 않게 막는다
+      if (!body.organizationChartKey.startsWith(ORGANIZATION_CHART_KEY_PREFIX))
+        throw new BadRequestException(
+          `organizationChartKey must start with ${ORGANIZATION_CHART_KEY_PREFIX}`,
+        );
       await this.fileService.verifyFileExist(body.organizationChartKey);
+    }
     const [about, histories] = await Promise.all([
       this.aboutRepository.updateAbout(body).then((about) => {
         this.githubService.triggerFrontendDeploy();
@@ -64,7 +72,7 @@ export class AboutService {
     contentLength,
   }: CreateAboutUploadUrlDto): Promise<AboutUploadUrlDto> {
     const contentType = imageContentType(fileName);
-    const key = `about/${new Date().toISOString().split('T')[0]}/${crypto.randomBytes(16).toString('base64url')}-${fileName}`;
+    const key = `${ORGANIZATION_CHART_KEY_PREFIX}${new Date().toISOString().split('T')[0]}/${crypto.randomBytes(16).toString('base64url')}-${fileName}`;
     return {
       uploadUrl: await this.fileService.createPresignedUrl(
         key,
