@@ -71,6 +71,23 @@ describe('GithubService', () => {
     );
   });
 
+  it('dispatches the workflow named by GITHUB_FRONTEND_WORKFLOW', async () => {
+    createService({
+      GITHUB_APP_ID: '123',
+      GITHUB_APP_INSTALLATION_ID: '456',
+      GITHUB_APP_PRIVATE_KEY: privateKey,
+      GITHUB_FRONTEND_WORKFLOW: 'staging.yml',
+    }).triggerFrontendDeploy();
+    await flush();
+
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      'https://api.github.com/repos/gsainfoteam/news-fe/actions/workflows/staging.yml/dispatches',
+      { ref: 'main' },
+      expect.anything(),
+    );
+  });
+
   it('logs instead of throwing when GitHub fails', async () => {
     post = jest.fn().mockReturnValue(throwError(() => new Error('boom')));
     const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();

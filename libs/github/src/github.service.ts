@@ -6,8 +6,6 @@ import { JwtService } from '@nestjs/jwt';
 import { firstValueFrom } from 'rxjs';
 
 const API_URL = 'https://api.github.com';
-const FRONTEND_DEPLOY_WORKFLOW =
-  '/repos/gsainfoteam/news-fe/actions/workflows/production.yml/dispatches';
 
 @Loggable()
 @Injectable()
@@ -18,6 +16,7 @@ export class GithubService {
     installationId: string;
     privateKey: string;
   };
+  private readonly frontendWorkflow: string;
 
   constructor(
     configService: ConfigService,
@@ -29,7 +28,9 @@ export class GithubService {
       'GITHUB_APP_INSTALLATION_ID',
     );
     const privateKey = configService.get<string>('GITHUB_APP_PRIVATE_KEY');
-    // prod에만 앱 값을 넣는다, staging 프론트는 main 푸시로 빌드됨
+    // staging 백엔드는 staging.yml을 넣어 staging 프론트를 다시 빌드한다
+    this.frontendWorkflow =
+      configService.get<string>('GITHUB_FRONTEND_WORKFLOW') || 'production.yml';
     if (id && installationId && privateKey) {
       this.app = {
         id,
@@ -66,7 +67,7 @@ export class GithubService {
     );
     await firstValueFrom(
       this.httpService.post(
-        `${API_URL}${FRONTEND_DEPLOY_WORKFLOW}`,
+        `${API_URL}/repos/gsainfoteam/news-fe/actions/workflows/${this.frontendWorkflow}/dispatches`,
         { ref: 'main' },
         { headers: this.headers(data.token) },
       ),
