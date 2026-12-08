@@ -276,11 +276,13 @@ export function legacyEmail(slug: string): string {
   return `${slug}@${LEGACY_EMAIL_DOMAIN}`;
 }
 
-// Same-name accounts are ambiguous, so only a single match counts.
+// Same-name accounts or staff are ambiguous, so only a one-to-one match counts.
 export function uniqueAccountByName<T extends { name: string }>(
   name: string,
   accounts: T[],
+  staffNames: string[],
 ): T | undefined {
+  if (staffNames.filter((n) => n === name).length !== 1) return undefined;
   const matches = accounts.filter((a) => decodeEntities(a.name) === name);
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -552,12 +554,15 @@ async function main() {
       );
   }
   // Every listed staff gets a member, even without an imported article.
+  const postlessStaffNames = staff
+    .filter((s) => !isAuthor(s))
+    .map((s) => s.name);
   for (const s of staff) {
     const hash = createHash('sha1').update(s.key).digest('hex').slice(0, 12);
     const terms = isAuthor(s)
       ? users.filter((u) => decodeEntities(u.name) === s.name)
       : [
-          uniqueAccountByName(s.name, postlessAccounts) ?? {
+          uniqueAccountByName(s.name, postlessAccounts, postlessStaffNames) ?? {
             name: s.name,
             slug: `staff-${hash}`,
           },
