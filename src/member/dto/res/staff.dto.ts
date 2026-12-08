@@ -5,6 +5,14 @@ import { ROLE_DOC } from '../../member.policy';
 
 @Exclude()
 export class StaffDto {
+  @ApiProperty({
+    description: 'member id, usable as GET /article?authorId',
+    example: '7c3a1f2e-9b4d-4e8a-a6c1-2f5d8e9b0a13',
+    format: 'uuid',
+  })
+  @Expose()
+  id!: string;
+
   @ApiProperty({ description: 'name', example: '홍길동' })
   @Expose()
   name!: string;
