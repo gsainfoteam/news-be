@@ -276,6 +276,15 @@ export function legacyEmail(slug: string): string {
   return `${slug}@${LEGACY_EMAIL_DOMAIN}`;
 }
 
+// Same-name accounts are ambiguous, so only a single match counts.
+export function uniqueAccountByName<T extends { name: string }>(
+  name: string,
+  accounts: T[],
+): T | undefined {
+  const matches = accounts.filter((a) => decodeEntities(a.name) === name);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function memberEmail(
   slug: string,
   emailBySlug: Map<string, string>,
@@ -325,9 +334,10 @@ async function main() {
       fetchAll<WpTerm>('/categories&_fields=id,name,slug'),
       fetchAll<WpTerm>('/coauthors&_fields=id,name,slug'),
       fetchAll<WpTerm>('/users&_fields=id,name,slug'),
-      // context=edit also lists users without posts, so it only supplies emails.
-      fetchAll<{ slug: string; email: string }>(
-        '/users&context=edit&_fields=slug,email',
+      // context=edit also lists users without posts, so it only supplies emails and
+      // accounts for staff who never posted.
+      fetchAll<{ slug: string; name: string; email: string }>(
+        '/users&context=edit&_fields=slug,name,email',
         { authorization: wpAuth },
       ),
       fetchAll<WpPost>(
@@ -351,6 +361,8 @@ async function main() {
   const categorySlugById = new Map(categories.map((c) => [c.id, c.slug]));
   const userById = new Map(users.map((u) => [u.id, u]));
   const userBySlug = new Map(users.map((u) => [u.slug, u]));
+  // Authors are left out so a postless staff can't take over a same-name author's member.
+  const postlessAccounts = emailUsers.filter((u) => !userBySlug.has(u.slug));
   // Co-Authors Plus names a user's term `cap-<user slug>` with the login as its name.
   const coauthorById = new Map(
     coauthors.map((c) => {
@@ -544,7 +556,12 @@ async function main() {
     const hash = createHash('sha1').update(s.key).digest('hex').slice(0, 12);
     const terms = isAuthor(s)
       ? users.filter((u) => decodeEntities(u.name) === s.name)
-      : [{ name: s.name, slug: `staff-${hash}` }];
+      : [
+          uniqueAccountByName(s.name, postlessAccounts) ?? {
+            name: s.name,
+            slug: `staff-${hash}`,
+          },
+        ];
     for (const term of terms) {
       const id = await findOrCreateMember(term, s.role);
       await db

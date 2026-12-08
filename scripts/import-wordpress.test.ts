@@ -11,6 +11,7 @@ import {
   toCategories,
   toNewspaperIssue,
   toSourceUrl,
+  uniqueAccountByName,
 } from './import-wordpress';
 
 test('formatName joins Korean names surname first', () => {
@@ -147,6 +148,18 @@ test('memberEmail prefers the real email, else a placeholder', () => {
   expect(memberEmail('staff-abc', emailBySlug)).toBe(
     'staff-abc@legacy.gistnews.co.kr',
   );
+});
+
+test('uniqueAccountByName only matches a single account', () => {
+  const kim = { slug: 'kim', name: '도현 김' };
+  const lee1 = { slug: 'lee1', name: '다연 이' };
+  const lee2 = { slug: 'lee2', name: '다연 이' };
+  const amp = { slug: 'amp', name: 'A &amp; B' };
+  const accounts = [kim, lee1, lee2, amp];
+  expect(uniqueAccountByName('도현 김', accounts)).toBe(kim);
+  expect(uniqueAccountByName('지원 박', accounts)).toBeUndefined();
+  expect(uniqueAccountByName('다연 이', accounts)).toBeUndefined();
+  expect(uniqueAccountByName('A & B', accounts)).toBe(amp);
 });
 
 describe('newspapers', () => {
