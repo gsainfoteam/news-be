@@ -4,6 +4,7 @@ import {
   decodeEntities,
   formatName,
   fromGmt,
+  memberEmail,
   newspaperDate,
   newspaperTitle,
   parseStaff,
@@ -134,6 +135,16 @@ test('fromGmt reads the value as UTC', () => {
   expect(fromGmt('2026-11-10T07:39:17').toISOString()).toBe(
     '2026-11-10T07:39:17.000Z',
   );
+});
+
+test('memberEmail prefers the real email, else a placeholder', () => {
+  expect(memberEmail({ slug: 'kim', email: ' Kim@GIST.ac.kr ' })).toBe(
+    'kim@gist.ac.kr',
+  );
+  expect(memberEmail({ slug: 'kim', email: '' })).toBe(
+    'kim@legacy.gistnews.co.kr',
+  );
+  expect(memberEmail({ slug: 'kim' })).toBe('kim@legacy.gistnews.co.kr');
 });
 
 describe('newspapers', () => {

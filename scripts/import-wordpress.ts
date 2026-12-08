@@ -93,6 +93,8 @@ const COMPOUND_SURNAMES = new Set(
 );
 
 type WpTerm = { id: number; name: string; slug: string };
+// email is only present when users are fetched with credentials.
+type WpUser = WpTerm & { email?: string };
 type WpPost = {
   id: number;
   date_gmt: string;
@@ -271,10 +273,19 @@ export function fromGmt(value: string): Date {
   return new Date(`${value}Z`);
 }
 
+export function legacyEmail(slug: string): string {
+  return `${slug}@${LEGACY_EMAIL_DOMAIN}`;
+}
+
+export function memberEmail({ slug, email }: { slug: string; email?: string }) {
+  return email?.trim().toLowerCase() || legacyEmail(slug);
+}
+
 async function fetchJson<T>(
   path: string,
+  headers?: HeadersInit,
 ): Promise<{ data: T; totalPages: number }> {
-  const res = await fetch(`${WP_API}${path}`);
+  const res = await fetch(`${WP_API}${path}`, { headers });
   if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
   return {
     data: (await res.json()) as T,
@@ -282,10 +293,13 @@ async function fetchJson<T>(
   };
 }
 
-async function fetchAll<T>(path: string): Promise<T[]> {
+async function fetchAll<T>(path: string, headers?: HeadersInit): Promise<T[]> {
   const items: T[] = [];
   for (let page = 1, totalPages = 1; page <= totalPages; page++) {
-    const result = await fetchJson<T[]>(`${path}&per_page=100&page=${page}`);
+    const result = await fetchJson<T[]>(
+      `${path}&per_page=100&page=${page}`,
+      headers,
+    );
     items.push(...result.data);
     totalPages = result.totalPages;
   }
@@ -298,10 +312,25 @@ async function main() {
   const client = postgres(databaseUrl);
   const db = drizzle(client, { schema });
 
+  // The public API hides emails; an application password unlocks context=edit.
+  const { WP_USER, WP_APPLICATION_PASSWORD } = process.env;
+  const wpAuth =
+    WP_USER && WP_APPLICATION_PASSWORD
+      ? `Basic ${Buffer.from(`${WP_USER}:${WP_APPLICATION_PASSWORD}`).toString('base64')}`
+      : null;
+  if (!wpAuth)
+    console.warn(
+      'WP_USER or WP_APPLICATION_PASSWORD not set; members get placeholder emails',
+    );
+
   const [categories, coauthors, users, posts, staffPage] = await Promise.all([
     fetchAll<WpTerm>('/categories&_fields=id,name,slug'),
     fetchAll<WpTerm>('/coauthors&_fields=id,name,slug'),
-    fetchAll<WpTerm>('/users&_fields=id,name,slug'),
+    wpAuth
+      ? fetchAll<WpUser>('/users&context=edit&_fields=id,name,slug,email', {
+          authorization: wpAuth,
+        })
+      : fetchAll<WpUser>('/users&_fields=id,name,slug'),
     fetchAll<WpPost>(
       '/posts&orderby=id&order=asc&_fields=id,date_gmt,modified_gmt,title,content,author,categories,coauthors,jetpack_featured_media_url',
     ),
@@ -330,23 +359,28 @@ async function main() {
     }),
   );
 
-  // Promises are cached so posts imported in parallel share one member.
-  const memberIdByEmail = new Map<string, Promise<string>>();
-  function findOrCreateMember(
-    { name, slug }: Pick<WpTerm, 'name' | 'slug'>,
-    role = roleOf(name),
-  ): Promise<string> {
-    const email = `${slug}@${LEGACY_EMAIL_DOMAIN}`;
-    const cached = memberIdByEmail.get(email);
-    if (cached) return cached;
-    const id = (async () => {
-      const [found] = await db
+  const activeMemberWith = async (email: string) =>
+    (
+      await db
         .select({ id: schema.member.id })
         .from(schema.member)
         .where(
           and(eq(schema.member.email, email), isNull(schema.member.deletedAt)),
         )
-        .limit(1);
+        .limit(1)
+    )[0];
+  // Promises are cached so posts imported in parallel share one member.
+  const memberIdByEmail = new Map<string, Promise<string>>();
+  function findOrCreateMember(
+    user: Pick<WpUser, 'name' | 'slug' | 'email'>,
+    role = roleOf(user.name),
+  ): Promise<string> {
+    const { name } = user;
+    const email = memberEmail(user);
+    const cached = memberIdByEmail.get(email);
+    if (cached) return cached;
+    const id = (async () => {
+      const found = await activeMemberWith(email);
       if (found) return found.id;
       const [created] = await db
         .insert(schema.member)
@@ -492,6 +526,24 @@ async function main() {
     sql`SELECT setval(pg_get_serial_sequence('article', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM article), ${maxPostId}, nextval(pg_get_serial_sequence('article', 'id'))))`,
   );
 
+  // Placeholder emails from an earlier run move to the real ones before any lookup by email.
+  for (const user of users) {
+    const placeholder = legacyEmail(user.slug);
+    const email = memberEmail(user);
+    if (email === placeholder) continue;
+    const legacy = await activeMemberWith(placeholder);
+    if (!legacy) continue;
+    if (await activeMemberWith(email)) {
+      console.warn(
+        `kept ${placeholder}: another member already has its real email`,
+      );
+      continue;
+    }
+    await db
+      .update(schema.member)
+      .set({ email })
+      .where(eq(schema.member.id, legacy.id));
+  }
   // Members from an earlier run pick up the current roles too.
   for (const user of users)
     await db
@@ -499,7 +551,7 @@ async function main() {
       .set({ role: roleOf(user.name) })
       .where(
         and(
-          eq(schema.member.email, `${user.slug}@${LEGACY_EMAIL_DOMAIN}`),
+          eq(schema.member.email, memberEmail(user)),
           isNull(schema.member.deletedAt),
         ),
       );
