@@ -7,6 +7,7 @@ import postgres from 'postgres';
 import * as schema from '../drizzle/schema';
 import { Category, Permission, Role } from '../libs/drizzle/src/enum';
 import { FileService } from '../libs/file/src/file.service';
+import { DEFAULT_PERMISSION } from '../src/member/member.policy';
 
 const WP_API = 'https://gistnews.co.kr/?rest_route=/wp/v2';
 // Posts below this id are WordPress setup leftovers, not articles.
@@ -386,7 +387,7 @@ async function main() {
           email,
           name: formatName(decodeEntities(name)),
           role,
-          permission: Permission.NONE,
+          permission: DEFAULT_PERMISSION[role],
         })
         .returning({ id: schema.member.id });
       return created.id;
@@ -542,11 +543,13 @@ async function main() {
       .set({ email })
       .where(eq(schema.member.id, legacy.id));
   }
-  // Members from an earlier run pick up the current roles too; app-managed ones keep theirs.
-  for (const user of users)
+  // Members from an earlier run pick up the current roles too; anyone already holding a
+  // permission (granted by an earlier import or in the app) is left alone.
+  for (const user of users) {
+    const role = roleOf(user.name);
     await db
       .update(schema.member)
-      .set({ role: roleOf(user.name) })
+      .set({ role, permission: DEFAULT_PERMISSION[role] })
       .where(
         and(
           eq(schema.member.email, memberEmail(user.slug, emailBySlug)),
@@ -554,6 +557,7 @@ async function main() {
           eq(schema.member.permission, Permission.NONE),
         ),
       );
+  }
   // Every listed staff gets a member, even without an imported article.
   for (const s of staff) {
     const hash = createHash('sha1').update(s.key).digest('hex').slice(0, 12);
@@ -564,7 +568,7 @@ async function main() {
       const id = await findOrCreateMember(term, s.role);
       await db
         .update(schema.member)
-        .set({ role: s.role })
+        .set({ role: s.role, permission: DEFAULT_PERMISSION[s.role] })
         .where(
           and(
             eq(schema.member.id, id),
