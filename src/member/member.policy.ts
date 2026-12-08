@@ -34,6 +34,16 @@ export const ROLE_DOC = Object.values(Role)
   )
   .join('\n');
 
+const ROLES = Object.values(Role);
+
+// 기자단 소개는 직책 선언 순서, 같은 직책 안에서는 이름 가나다순
+export const compareStaff = (
+  a: { role: Role; name: string },
+  b: { role: Role; name: string },
+): number =>
+  ROLES.indexOf(a.role) - ROLES.indexOf(b.role) ||
+  a.name.localeCompare(b.name, 'ko');
+
 export const REGISTRABLE_ROLES: Role[] = Object.values(Role).filter(
   (role) => role !== Role.EDITOR_IN_CHIEF,
 );

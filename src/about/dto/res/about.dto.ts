@@ -50,13 +50,27 @@ export class AboutDto {
   @Expose()
   instagram!: string;
 
+  @ApiProperty({
+    description: 'organization chart image URL, null when not uploaded',
+    example: 'https://example.com/about/organization-chart.png',
+    type: String,
+    nullable: true,
+  })
+  @Expose()
+  organizationChartUrl!: string | null;
+
   @ApiProperty({ description: 'history, oldest first', type: [HistoryDto] })
   @Expose()
   @Type(() => HistoryDto)
   histories!: HistoryDto[];
 
-  constructor(about: AboutEntity, histories: HistoryEntity[]) {
+  constructor(
+    about: AboutEntity,
+    histories: HistoryEntity[],
+    organizationChartUrl: string | null,
+  ) {
     Object.assign(this, about);
+    this.organizationChartUrl = organizationChartUrl;
     this.histories = histories.map((history) => new HistoryDto(history));
   }
 }

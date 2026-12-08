@@ -1,0 +1,1 @@
+ALTER TABLE "about" ADD COLUMN "organization_chart_key" text;
