@@ -138,13 +138,15 @@ test('fromGmt reads the value as UTC', () => {
 });
 
 test('memberEmail prefers the real email, else a placeholder', () => {
-  expect(memberEmail({ slug: 'kim', email: ' Kim@GIST.ac.kr ' })).toBe(
-    'kim@gist.ac.kr',
+  const emailBySlug = new Map([
+    ['kim', ' Kim@GIST.ac.kr '],
+    ['lee', ''],
+  ]);
+  expect(memberEmail('kim', emailBySlug)).toBe('kim@gist.ac.kr');
+  expect(memberEmail('lee', emailBySlug)).toBe('lee@legacy.gistnews.co.kr');
+  expect(memberEmail('staff-abc', emailBySlug)).toBe(
+    'staff-abc@legacy.gistnews.co.kr',
   );
-  expect(memberEmail({ slug: 'kim', email: '' })).toBe(
-    'kim@legacy.gistnews.co.kr',
-  );
-  expect(memberEmail({ slug: 'kim' })).toBe('kim@legacy.gistnews.co.kr');
 });
 
 describe('newspapers', () => {

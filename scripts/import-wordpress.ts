@@ -93,8 +93,6 @@ const COMPOUND_SURNAMES = new Set(
 );
 
 type WpTerm = { id: number; name: string; slug: string };
-// email is only present when users are fetched with credentials.
-type WpUser = WpTerm & { email?: string };
 type WpPost = {
   id: number;
   date_gmt: string;
@@ -277,8 +275,11 @@ export function legacyEmail(slug: string): string {
   return `${slug}@${LEGACY_EMAIL_DOMAIN}`;
 }
 
-export function memberEmail({ slug, email }: { slug: string; email?: string }) {
-  return email?.trim().toLowerCase() || legacyEmail(slug);
+export function memberEmail(
+  slug: string,
+  emailBySlug: Map<string, string>,
+): string {
+  return emailBySlug.get(slug)?.trim().toLowerCase() || legacyEmail(slug);
 }
 
 async function fetchJson<T>(
@@ -312,32 +313,30 @@ async function main() {
   const client = postgres(databaseUrl);
   const db = drizzle(client, { schema });
 
-  // The public API hides emails; an application password unlocks context=edit.
+  // A run without credentials would recreate placeholder members for authors moved to real emails.
   const { WP_USER, WP_APPLICATION_PASSWORD } = process.env;
-  const wpAuth =
-    WP_USER && WP_APPLICATION_PASSWORD
-      ? `Basic ${Buffer.from(`${WP_USER}:${WP_APPLICATION_PASSWORD}`).toString('base64')}`
-      : null;
-  if (!wpAuth)
-    console.warn(
-      'WP_USER or WP_APPLICATION_PASSWORD not set; members get placeholder emails',
-    );
+  if (!WP_USER || !WP_APPLICATION_PASSWORD)
+    throw new Error('WP_USER and WP_APPLICATION_PASSWORD are required');
+  const wpAuth = `Basic ${Buffer.from(`${WP_USER}:${WP_APPLICATION_PASSWORD}`).toString('base64')}`;
 
-  const [categories, coauthors, users, posts, staffPage] = await Promise.all([
-    fetchAll<WpTerm>('/categories&_fields=id,name,slug'),
-    fetchAll<WpTerm>('/coauthors&_fields=id,name,slug'),
-    wpAuth
-      ? fetchAll<WpUser>('/users&context=edit&_fields=id,name,slug,email', {
-          authorization: wpAuth,
-        })
-      : fetchAll<WpUser>('/users&_fields=id,name,slug'),
-    fetchAll<WpPost>(
-      '/posts&orderby=id&order=asc&_fields=id,date_gmt,modified_gmt,title,content,author,categories,coauthors,jetpack_featured_media_url',
-    ),
-    fetchJson<{ content: { rendered: string } }>(
-      `/pages/${STAFF_PAGE_ID}&_fields=content`,
-    ),
-  ]);
+  const [categories, coauthors, users, emailUsers, posts, staffPage] =
+    await Promise.all([
+      fetchAll<WpTerm>('/categories&_fields=id,name,slug'),
+      fetchAll<WpTerm>('/coauthors&_fields=id,name,slug'),
+      fetchAll<WpTerm>('/users&_fields=id,name,slug'),
+      // context=edit also lists users without posts, so it only supplies emails.
+      fetchAll<{ slug: string; email: string }>(
+        '/users&context=edit&_fields=slug,email',
+        { authorization: wpAuth },
+      ),
+      fetchAll<WpPost>(
+        '/posts&orderby=id&order=asc&_fields=id,date_gmt,modified_gmt,title,content,author,categories,coauthors,jetpack_featured_media_url',
+      ),
+      fetchJson<{ content: { rendered: string } }>(
+        `/pages/${STAFF_PAGE_ID}&_fields=content`,
+      ),
+    ]);
+  const emailBySlug = new Map(emailUsers.map((u) => [u.slug, u.email]));
   const staff = parseStaff(staffPage.data.content.rendered);
   // The page shows 0 posts for some authors, so a name match counts unless a listing
   // with posts already claims it (two staff can share a name).
@@ -372,11 +371,10 @@ async function main() {
   // Promises are cached so posts imported in parallel share one member.
   const memberIdByEmail = new Map<string, Promise<string>>();
   function findOrCreateMember(
-    user: Pick<WpUser, 'name' | 'slug' | 'email'>,
-    role = roleOf(user.name),
+    { name, slug }: Pick<WpTerm, 'name' | 'slug'>,
+    role = roleOf(name),
   ): Promise<string> {
-    const { name } = user;
-    const email = memberEmail(user);
+    const email = memberEmail(slug, emailBySlug);
     const cached = memberIdByEmail.get(email);
     if (cached) return cached;
     const id = (async () => {
@@ -529,7 +527,7 @@ async function main() {
   // Placeholder emails from an earlier run move to the real ones before any lookup by email.
   for (const user of users) {
     const placeholder = legacyEmail(user.slug);
-    const email = memberEmail(user);
+    const email = memberEmail(user.slug, emailBySlug);
     if (email === placeholder) continue;
     const legacy = await activeMemberWith(placeholder);
     if (!legacy) continue;
@@ -544,15 +542,16 @@ async function main() {
       .set({ email })
       .where(eq(schema.member.id, legacy.id));
   }
-  // Members from an earlier run pick up the current roles too.
+  // Members from an earlier run pick up the current roles too; app-managed ones keep theirs.
   for (const user of users)
     await db
       .update(schema.member)
       .set({ role: roleOf(user.name) })
       .where(
         and(
-          eq(schema.member.email, memberEmail(user)),
+          eq(schema.member.email, memberEmail(user.slug, emailBySlug)),
           isNull(schema.member.deletedAt),
+          eq(schema.member.permission, Permission.NONE),
         ),
       );
   // Every listed staff gets a member, even without an imported article.
@@ -566,7 +565,12 @@ async function main() {
       await db
         .update(schema.member)
         .set({ role: s.role })
-        .where(eq(schema.member.id, id));
+        .where(
+          and(
+            eq(schema.member.id, id),
+            eq(schema.member.permission, Permission.NONE),
+          ),
+        );
     }
   }
 
