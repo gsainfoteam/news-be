@@ -526,7 +526,7 @@ async function main() {
   );
 
   // Placeholder emails from an earlier run move to the real ones before any lookup by email.
-  for (const user of users) {
+  for (const user of emailUsers) {
     const placeholder = legacyEmail(user.slug);
     const email = memberEmail(user.slug, emailBySlug);
     if (email === placeholder) continue;
