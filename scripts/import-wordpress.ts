@@ -525,31 +525,12 @@ async function main() {
     sql`SELECT setval(pg_get_serial_sequence('article', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM article), ${maxPostId}, nextval(pg_get_serial_sequence('article', 'id'))))`,
   );
 
-  // Placeholder emails from an earlier run move to the real ones before any lookup by email.
-  for (const user of emailUsers) {
-    const placeholder = legacyEmail(user.slug);
-    const email = memberEmail(user.slug, emailBySlug);
-    if (email === placeholder) continue;
-    const legacy = await activeMemberWith(placeholder);
-    if (!legacy) continue;
-    if (await activeMemberWith(email)) {
-      console.warn(
-        `kept ${placeholder}: another member already has its real email`,
-      );
-      continue;
-    }
-    await db
-      .update(schema.member)
-      .set({ email })
-      .where(eq(schema.member.id, legacy.id));
-  }
-  // Members from an earlier run pick up the current roles too; anyone already holding a
-  // permission (granted by an earlier import or in the app) is left alone.
+  // Reruns only refresh roles of members without a permission and never grant one, so CMS changes stay.
   for (const user of users) {
     const role = roleOf(user.name);
     await db
       .update(schema.member)
-      .set({ role, permission: DEFAULT_PERMISSION[role] })
+      .set({ role })
       .where(
         and(
           eq(schema.member.email, memberEmail(user.slug, emailBySlug)),
@@ -568,7 +549,7 @@ async function main() {
       const id = await findOrCreateMember(term, s.role);
       await db
         .update(schema.member)
-        .set({ role: s.role, permission: DEFAULT_PERMISSION[s.role] })
+        .set({ role: s.role })
         .where(
           and(
             eq(schema.member.id, id),
