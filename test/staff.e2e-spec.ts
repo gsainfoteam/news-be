@@ -28,27 +28,37 @@ describe('MemberService', () => {
     );
   });
 
-  it('orders staff by role declaration then name, exposing only name, role and picture', async () => {
+  it('orders staff by role declaration then name, exposing only id, name, role and picture', async () => {
     repository.findStaff.mockResolvedValue([
-      { name: '하늘', role: Role.ALUMNI, picture: null },
-      { name: '나래', role: Role.CUB_REPORTER, picture: null },
-      { name: '가람', role: Role.CUB_REPORTER, picture: 'https://p/1.jpg' },
+      { id: 'id-4', name: '하늘', role: Role.ALUMNI, picture: null },
+      { id: 'id-3', name: '나래', role: Role.CUB_REPORTER, picture: null },
+      {
+        id: 'id-2',
+        name: '가람',
+        role: Role.CUB_REPORTER,
+        picture: 'https://p/1.jpg',
+      },
       // repository가 실수로 더 내려줘도 응답에는 빠져야 한다
       {
+        id: 'id-1',
         name: '다온',
         role: Role.EDITOR_IN_CHIEF,
         picture: null,
         email: 'chief@gist.ac.kr',
         permission: 'EDITORSHIP',
-        id: 'uuid',
-      } as { name: string; role: Role; picture: null },
+      } as { id: string; name: string; role: Role; picture: null },
     ]);
 
     expect(instanceToPlain(await service.findStaff())).toEqual([
-      { name: '다온', role: Role.EDITOR_IN_CHIEF, picture: null },
-      { name: '가람', role: Role.CUB_REPORTER, picture: 'https://p/1.jpg' },
-      { name: '나래', role: Role.CUB_REPORTER, picture: null },
-      { name: '하늘', role: Role.ALUMNI, picture: null },
+      { id: 'id-1', name: '다온', role: Role.EDITOR_IN_CHIEF, picture: null },
+      {
+        id: 'id-2',
+        name: '가람',
+        role: Role.CUB_REPORTER,
+        picture: 'https://p/1.jpg',
+      },
+      { id: 'id-3', name: '나래', role: Role.CUB_REPORTER, picture: null },
+      { id: 'id-4', name: '하늘', role: Role.ALUMNI, picture: null },
     ]);
   });
 

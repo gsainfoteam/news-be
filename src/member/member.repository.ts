@@ -35,10 +35,15 @@ export class MemberRepository {
   WHERE member.deleted_at IS NULL;
   */
   async findStaff(): Promise<
-    { name: string; role: Role; picture: string | null }[]
+    { id: string; name: string; role: Role; picture: string | null }[]
   > {
     return this.drizzleService.db
-      .select({ name: member.name, role: member.role, picture: user.picture })
+      .select({
+        id: member.id,
+        name: member.name,
+        role: member.role,
+        picture: user.picture,
+      })
       .from(member)
       .leftJoin(user, eq(user.email, member.email))
       .where(isNull(member.deletedAt));
