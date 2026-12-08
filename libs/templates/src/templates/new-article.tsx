@@ -5,6 +5,20 @@ import * as React from 'react';
 import { badgeColorOf, CATEGORY_LABEL } from '../category';
 import Layout from '../components/layout';
 
+export const ArticleImage = ({
+  src,
+  alt,
+  href,
+}: {
+  src: string;
+  alt: string;
+  href: string;
+}): React.ReactNode => (
+  <Link href={href}>
+    <Img src={src} alt={alt} width="536" className="mb-6 w-full rounded-2xl" />
+  </Link>
+);
+
 export type NewArticleProps = {
   category: string;
   badgeColor: string;
@@ -12,7 +26,8 @@ export type NewArticleProps = {
   subtitle: string;
   authors: string;
   publishedAt: string;
-  imageUrl: string;
+  // 스티비 export에선 대표 이미지 블록 전체를 필드 자리표시자 문자열로 넘긴다
+  image: React.ReactNode;
   articleUrl: string;
   homeUrl: string;
   settingsUrl: string;
@@ -27,7 +42,7 @@ const NewArticle = ({
   subtitle,
   authors,
   publishedAt,
-  imageUrl,
+  image,
   articleUrl,
   homeUrl,
   settingsUrl,
@@ -56,14 +71,7 @@ const NewArticle = ({
         구독하신 <span className="font-bold text-primary">{category}</span>{' '}
         카테고리에 새 기사가 올라왔어요.
       </Text>
-      <Link href={articleUrl}>
-        <Img
-          src={imageUrl}
-          alt={title}
-          width="536"
-          className="mb-6 w-full rounded-2xl"
-        />
-      </Link>
+      {image}
       <span
         className="inline-block rounded-full px-2 py-0.5 text-[14px] font-bold text-white"
         style={{ backgroundColor: badgeColor }}
@@ -98,7 +106,13 @@ NewArticle.PreviewProps = {
   subtitle: '학생회 "의견 수렴 기간 짧았다" 아쉬움 표해',
   authors: '홍길동, 김지스트',
   publishedAt: '2026.10.27',
-  imageUrl: 'https://picsum.photos/seed/gist/1072/600',
+  image: (
+    <ArticleImage
+      src="https://picsum.photos/seed/gist/1072/600"
+      alt="2027학년도 학사력 개편안 확정, 가을학기 개강 일주일 앞당겨져"
+      href="https://example.com/article/1"
+    />
+  ),
   articleUrl: 'https://example.com/article/1',
   homeUrl: 'https://example.com',
   settingsUrl: 'https://example.com/settings',

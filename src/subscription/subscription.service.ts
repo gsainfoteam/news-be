@@ -14,17 +14,7 @@ import { badgeColorOf, CATEGORY_LABEL } from '@lib/templates';
 import { SubscriptionRepository } from './subscription.repository';
 import { SubscriptionDto } from './dto/res/subscription.dto';
 import { groupRecipientsByCategory } from './group-recipients';
-
-const HTML_ESCAPE: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-
-const escapeHtml = (value: string): string =>
-  value.replace(/[&<>"']/g, (char) => HTML_ESCAPE[char]);
+import { articleImageHtml, escapeHtml } from './article-image';
 
 @Loggable()
 @Injectable()
@@ -75,6 +65,8 @@ export class SubscriptionService {
       );
       const groups = groupRecipientsByCategory(subscribers, article.categories);
       const imageKey = article.imageKeys?.[0];
+      const imageUrl = imageKey ? this.fileService.getUrl(imageKey) : undefined;
+      const articleUrl = `${this.webUrl}${articlePath(article.id, article.categories)}`;
       const fields = {
         mailSubject: article.title,
         title: escapeHtml(article.title),
@@ -83,11 +75,14 @@ export class SubscriptionService {
         publishedAt: article.createdAt
           .toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
           .replaceAll('-', '.'),
-        // 대표 이미지가 없으면 로고로 채운다.
-        imageUrl: imageKey
-          ? this.fileService.getUrl(imageKey)
-          : `${this.webUrl}/logo.png`,
-        articleUrl: `${this.webUrl}${articlePath(article.id, article.categories)}`,
+        image: articleImageHtml({
+          src: imageUrl,
+          alt: article.title,
+          href: articleUrl,
+        }),
+        // 새 템플릿(image 필드)을 스티비에 올리면 imageUrl은 지운다
+        imageUrl: imageUrl ?? `${this.webUrl}/logo.png`,
+        articleUrl,
       };
 
       for (const [category, emails] of groups) {
