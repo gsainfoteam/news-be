@@ -7,6 +7,7 @@ import postgres from 'postgres';
 import * as schema from '../drizzle/schema';
 import { Category, Permission, Role } from '../libs/drizzle/src/enum';
 import { FileService } from '../libs/file/src/file.service';
+import { DEFAULT_PERMISSION } from '../src/member/member.policy';
 
 const WP_API = 'https://gistnews.co.kr/?rest_route=/wp/v2';
 // Posts below this id are WordPress setup leftovers, not articles.
@@ -271,10 +272,33 @@ export function fromGmt(value: string): Date {
   return new Date(`${value}Z`);
 }
 
+export function legacyEmail(slug: string): string {
+  return `${slug}@${LEGACY_EMAIL_DOMAIN}`;
+}
+
+// Same-name accounts or staff are ambiguous, so only a one-to-one match counts.
+export function uniqueAccountByName<T extends { name: string }>(
+  name: string,
+  accounts: T[],
+  staffNames: string[],
+): T | undefined {
+  if (staffNames.filter((n) => n === name).length !== 1) return undefined;
+  const matches = accounts.filter((a) => decodeEntities(a.name) === name);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function memberEmail(
+  slug: string,
+  emailBySlug: Map<string, string>,
+): string {
+  return emailBySlug.get(slug)?.trim().toLowerCase() || legacyEmail(slug);
+}
+
 async function fetchJson<T>(
   path: string,
+  headers?: HeadersInit,
 ): Promise<{ data: T; totalPages: number }> {
-  const res = await fetch(`${WP_API}${path}`);
+  const res = await fetch(`${WP_API}${path}`, { headers });
   if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
   return {
     data: (await res.json()) as T,
@@ -282,10 +306,13 @@ async function fetchJson<T>(
   };
 }
 
-async function fetchAll<T>(path: string): Promise<T[]> {
+async function fetchAll<T>(path: string, headers?: HeadersInit): Promise<T[]> {
   const items: T[] = [];
   for (let page = 1, totalPages = 1; page <= totalPages; page++) {
-    const result = await fetchJson<T[]>(`${path}&per_page=100&page=${page}`);
+    const result = await fetchJson<T[]>(
+      `${path}&per_page=100&page=${page}`,
+      headers,
+    );
     items.push(...result.data);
     totalPages = result.totalPages;
   }
@@ -298,17 +325,31 @@ async function main() {
   const client = postgres(databaseUrl);
   const db = drizzle(client, { schema });
 
-  const [categories, coauthors, users, posts, staffPage] = await Promise.all([
-    fetchAll<WpTerm>('/categories&_fields=id,name,slug'),
-    fetchAll<WpTerm>('/coauthors&_fields=id,name,slug'),
-    fetchAll<WpTerm>('/users&_fields=id,name,slug'),
-    fetchAll<WpPost>(
-      '/posts&orderby=id&order=asc&_fields=id,date_gmt,modified_gmt,title,content,author,categories,coauthors,jetpack_featured_media_url',
-    ),
-    fetchJson<{ content: { rendered: string } }>(
-      `/pages/${STAFF_PAGE_ID}&_fields=content`,
-    ),
-  ]);
+  // A run without credentials would recreate placeholder members for authors moved to real emails.
+  const { WP_USER, WP_APPLICATION_PASSWORD } = process.env;
+  if (!WP_USER || !WP_APPLICATION_PASSWORD)
+    throw new Error('WP_USER and WP_APPLICATION_PASSWORD are required');
+  const wpAuth = `Basic ${Buffer.from(`${WP_USER}:${WP_APPLICATION_PASSWORD}`).toString('base64')}`;
+
+  const [categories, coauthors, users, emailUsers, posts, staffPage] =
+    await Promise.all([
+      fetchAll<WpTerm>('/categories&_fields=id,name,slug'),
+      fetchAll<WpTerm>('/coauthors&_fields=id,name,slug'),
+      fetchAll<WpTerm>('/users&_fields=id,name,slug'),
+      // context=edit also lists users without posts, so it only supplies emails and
+      // accounts for staff who never posted.
+      fetchAll<{ slug: string; name: string; email: string }>(
+        '/users&context=edit&_fields=slug,name,email',
+        { authorization: wpAuth },
+      ),
+      fetchAll<WpPost>(
+        '/posts&orderby=id&order=asc&_fields=id,date_gmt,modified_gmt,title,content,author,categories,coauthors,jetpack_featured_media_url',
+      ),
+      fetchJson<{ content: { rendered: string } }>(
+        `/pages/${STAFF_PAGE_ID}&_fields=content`,
+      ),
+    ]);
+  const emailBySlug = new Map(emailUsers.map((u) => [u.slug, u.email]));
   const staff = parseStaff(staffPage.data.content.rendered);
   // The page shows 0 posts for some authors, so a name match counts unless a listing
   // with posts already claims it (two staff can share a name).
@@ -322,6 +363,8 @@ async function main() {
   const categorySlugById = new Map(categories.map((c) => [c.id, c.slug]));
   const userById = new Map(users.map((u) => [u.id, u]));
   const userBySlug = new Map(users.map((u) => [u.slug, u]));
+  // Authors are left out so a postless staff can't take over a same-name author's member.
+  const postlessAccounts = emailUsers.filter((u) => !userBySlug.has(u.slug));
   // Co-Authors Plus names a user's term `cap-<user slug>` with the login as its name.
   const coauthorById = new Map(
     coauthors.map((c) => {
@@ -330,23 +373,27 @@ async function main() {
     }),
   );
 
+  const activeMemberWith = async (email: string) =>
+    (
+      await db
+        .select({ id: schema.member.id })
+        .from(schema.member)
+        .where(
+          and(eq(schema.member.email, email), isNull(schema.member.deletedAt)),
+        )
+        .limit(1)
+    )[0];
   // Promises are cached so posts imported in parallel share one member.
   const memberIdByEmail = new Map<string, Promise<string>>();
   function findOrCreateMember(
     { name, slug }: Pick<WpTerm, 'name' | 'slug'>,
     role = roleOf(name),
   ): Promise<string> {
-    const email = `${slug}@${LEGACY_EMAIL_DOMAIN}`;
+    const email = memberEmail(slug, emailBySlug);
     const cached = memberIdByEmail.get(email);
     if (cached) return cached;
     const id = (async () => {
-      const [found] = await db
-        .select({ id: schema.member.id })
-        .from(schema.member)
-        .where(
-          and(eq(schema.member.email, email), isNull(schema.member.deletedAt)),
-        )
-        .limit(1);
+      const found = await activeMemberWith(email);
       if (found) return found.id;
       const [created] = await db
         .insert(schema.member)
@@ -354,7 +401,7 @@ async function main() {
           email,
           name: formatName(decodeEntities(name)),
           role,
-          permission: Permission.NONE,
+          permission: DEFAULT_PERMISSION[role],
         })
         .returning({ id: schema.member.id });
       return created.id;
@@ -492,29 +539,45 @@ async function main() {
     sql`SELECT setval(pg_get_serial_sequence('article', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM article), ${maxPostId}, nextval(pg_get_serial_sequence('article', 'id'))))`,
   );
 
-  // Members from an earlier run pick up the current roles too.
-  for (const user of users)
+  // Reruns only refresh roles of members without a permission and never grant one, so CMS changes stay.
+  for (const user of users) {
+    const role = roleOf(user.name);
     await db
       .update(schema.member)
-      .set({ role: roleOf(user.name) })
+      .set({ role })
       .where(
         and(
-          eq(schema.member.email, `${user.slug}@${LEGACY_EMAIL_DOMAIN}`),
+          eq(schema.member.email, memberEmail(user.slug, emailBySlug)),
           isNull(schema.member.deletedAt),
+          eq(schema.member.permission, Permission.NONE),
         ),
       );
+  }
   // Every listed staff gets a member, even without an imported article.
+  const postlessStaffNames = staff
+    .filter((s) => !isAuthor(s))
+    .map((s) => s.name);
   for (const s of staff) {
     const hash = createHash('sha1').update(s.key).digest('hex').slice(0, 12);
     const terms = isAuthor(s)
       ? users.filter((u) => decodeEntities(u.name) === s.name)
-      : [{ name: s.name, slug: `staff-${hash}` }];
+      : [
+          uniqueAccountByName(s.name, postlessAccounts, postlessStaffNames) ?? {
+            name: s.name,
+            slug: `staff-${hash}`,
+          },
+        ];
     for (const term of terms) {
       const id = await findOrCreateMember(term, s.role);
       await db
         .update(schema.member)
         .set({ role: s.role })
-        .where(eq(schema.member.id, id));
+        .where(
+          and(
+            eq(schema.member.id, id),
+            eq(schema.member.permission, Permission.NONE),
+          ),
+        );
     }
   }
 

@@ -4,12 +4,14 @@ import {
   decodeEntities,
   formatName,
   fromGmt,
+  memberEmail,
   newspaperDate,
   newspaperTitle,
   parseStaff,
   toCategories,
   toNewspaperIssue,
   toSourceUrl,
+  uniqueAccountByName,
 } from './import-wordpress';
 
 test('formatName joins Korean names surname first', () => {
@@ -134,6 +136,38 @@ test('fromGmt reads the value as UTC', () => {
   expect(fromGmt('2026-11-10T07:39:17').toISOString()).toBe(
     '2026-11-10T07:39:17.000Z',
   );
+});
+
+test('memberEmail prefers the real email, else a placeholder', () => {
+  const emailBySlug = new Map([
+    ['kim', ' Kim@GIST.ac.kr '],
+    ['lee', ''],
+  ]);
+  expect(memberEmail('kim', emailBySlug)).toBe('kim@gist.ac.kr');
+  expect(memberEmail('lee', emailBySlug)).toBe('lee@legacy.gistnews.co.kr');
+  expect(memberEmail('staff-abc', emailBySlug)).toBe(
+    'staff-abc@legacy.gistnews.co.kr',
+  );
+});
+
+test('uniqueAccountByName only matches a single account', () => {
+  const kim = { slug: 'kim', name: '도현 김' };
+  const lee1 = { slug: 'lee1', name: '다연 이' };
+  const lee2 = { slug: 'lee2', name: '다연 이' };
+  const amp = { slug: 'amp', name: 'A &amp; B' };
+  const accounts = [kim, lee1, lee2, amp];
+  const staff = ['도현 김', '지원 박', '다연 이', 'A & B'];
+  expect(uniqueAccountByName('도현 김', accounts, staff)).toBe(kim);
+  expect(uniqueAccountByName('지원 박', accounts, staff)).toBeUndefined();
+  expect(uniqueAccountByName('다연 이', accounts, staff)).toBeUndefined();
+  expect(uniqueAccountByName('A & B', accounts, staff)).toBe(amp);
+});
+
+test('uniqueAccountByName skips an account two staff share', () => {
+  const kim = { slug: 'kim', name: '도현 김' };
+  expect(
+    uniqueAccountByName('도현 김', [kim], ['도현 김', '도현 김']),
+  ).toBeUndefined();
 });
 
 describe('newspapers', () => {

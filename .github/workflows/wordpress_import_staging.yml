@@ -52,3 +52,5 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.STG_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.STG_AWS_SECRET_ACCESS_KEY }}
           AWS_S3_BUCKET: ${{ secrets.STG_AWS_S3_BUCKET }}
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APPLICATION_PASSWORD: ${{ secrets.WP_APPLICATION_PASSWORD }}
